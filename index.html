@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>互動問答遊戲（支援題目排序與圖片記憶）</title>
+    <style>
+        body {
+            font-family: 'Microsoft JhengHei', sans-serif;
+            background-color: #eef2f7;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        .container {
+            background-color: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+            max-width: 650px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        h2 { text-align: center; color: #2c3e50; margin-top: 0; margin-bottom: 20px;}
+        
+        /* 編輯器與排序控制樣式 */
+        .edit-section { display: block; }
+        .tabs-container { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 15px; border-bottom: 2px solid #ddd; padding-bottom: 10px; }
+        .tab-btn { background-color: #e0e0e0; border: none; padding: 8px 12px; cursor: pointer; border-radius: 4px; font-weight: bold; }
+        .tab-btn.active { background-color: #3498db; color: white; }
+        
+        .order-controls { display: flex; gap: 10px; margin-bottom: 15px; background: #ebf5fb; padding: 10px; border-radius: 6px; align-items: center;}
+        .order-btn { background-color: #34495e; color: white; border: none; padding: 6px 12px; cursor: pointer; border-radius: 4px; font-weight: bold; font-size: 14px;}
+        .order-btn:hover { background-color: #2c3e50; }
+        .order-btn:disabled { background-color: #bdc3c7; cursor: not-allowed; }
+
+        .question-form { display: none; }
+        .question-form.active { display: block; }
+        
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; font-weight: bold; margin-bottom: 6px; color: #34495e; }
+        .form-group input[type="text"] { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
+        .file-input { margin-top: 5px; display: block; }
+        
+        /* 編輯區圖片縮圖預覽 */
+        .preview-thumb { max-height: 60px; max-width: 100px; border: 1px solid #ddd; border-radius: 4px; margin-top: 5px; display: block; }
+
+        .option-input-item { background: #fdfdfd; border: 1px solid #eee; padding: 10px; border-radius: 6px; margin-bottom: 10px; }
+        .option-header { display: flex; align-items: center; gap: 10px; margin-bottom: 5px; }
+        .option-header input[type="text"] { flex: 1; }
+        
+        .start-btn { width: 100%; background-color: #2ecc71; color: white; border: none; padding: 14px; font-size: 20px; font-weight: bold; border-radius: 6px; cursor: pointer; margin-top: 15px; }
+        .start-btn:hover { background-color: #27ae60; }
+
+        /* 遊戲畫面樣式 */
+        .game-section { display: none; text-align: center; }
+        .progress-bar { font-size: 16px; color: #7f8c8d; margin-bottom: 10px; font-weight: bold; }
+        .question-text { font-size: 26px; font-weight: bold; color: #2c3e50; margin-bottom: 20px; }
+        .media-img { max-width: 80%; max-height: 200px; border-radius: 8px; object-fit: contain; margin-bottom: 15px; display: none; }
+        
+        .options-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 15px; }
+        .option-btn { background-color: #f9f9f9; border: 3px solid #e0e0e0; border-radius: 10px; padding: 15px; cursor: pointer; transition: all 0.2s; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 80px; }
+        .option-btn:hover { border-color: #3498db; background-color: #ebf5fb; transform: translateY(-2px); }
+        .option-text { font-size: 18px; font-weight: bold; margin-top: 5px; }
+        #result-message { margin-top: 20px; font-size: 24px; font-weight: bold; min-height: 35px; }
+        .correct { color: #2ecc71; }
+        .wrong { color: #e74c3c; }
+        
+        .action-container { display: flex; justify-content: space-between; margin-top: 25px; gap: 10px; }
+        .next-btn { background-color: #e67e22; color: white; border: none; padding: 10px 20px; font-size: 18px; font-weight: bold; border-radius: 5px; cursor: pointer; display: none; }
+        .next-btn:hover { background-color: #d35400; }
+        .back-btn { background-color: #95a5a6; color: white; border: none; padding: 10px 15px; border-radius: 5px; cursor: pointer; }
+        
+        .score-section { display: none; text-align: center; }
+        .score-text { font-size: 48px; font-weight: bold; color: #2ecc71; margin: 20px 0; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="edit-view" class="edit-section">
+        <h2>🛠️ 設計 10 題遊戲與調整題序</h2>
+        
+        <div class="tabs-container" id="tabs-container"></div>
+        
+        <div class="order-controls">
+            <span style="font-weight: bold; color: #2c3e50; margin-right: auto;" id="order-info-text">目前選取：第 1 題</span>
+            <button class="order-btn" id="move-up-btn" onclick="moveQuestion('up')">⬅ 往前移</button>
+            <button class="order-btn" id="move-down-btn" onclick="moveQuestion('down')">往後移 ➡</button>
+        </div>
+        
+        <div id="forms-container"></div>
+        
+        <button class="start-btn" onclick="processDataAndStart()">產生遊戲並開始挑戰 🎮</button>
+    </div>
+
+    <div id="game-view" class="game-section">
+        <div id="game-progress" class="progress-bar">第 1 / 10 題</div>
+        <div class="question-box">
+            <img id="game-q-img" class="media-img" src="" alt="題目圖片">
+            <div id="game-q-text" class="question-text"></div>
+        </div>
+
+        <div class="options-grid" id="game-options-container"></div>
+
+        <div id="result-message"></div>
+        
+        <div class="action-container">
+            <button class="back-btn" onclick="backToEdit()">返回修改</button>
+            <button id="next-q-btn" class="next-btn" onclick="nextQuestion()">下一題 ➔</button>
+        </div>
+    </div>
+
+    <div id="score-view" class="score-section">
+        <h2>🎉 挑戰完成！</h2>
+        <div class="score-text" id="final-score">100 分</div>
+        <p id="score-summary" style="font-size: 18px; color: #555;"></p>
+        <button class="start-btn" style="width:100%;" onclick="backToEdit()">再玩一次 / 返回修改</button>
+    </div>
+</div>
+
+<script>
+    // 全域變數：儲存 10 題在後台的完整即時狀態（包含已轉好的 Base64 圖片資料）
+    let editorQuestions = [];
+    let activeQuizList = [];
+    let activeTabIndex = 0; 
+    let currentQuizIndex = 0;
+    let userCorrectCount = 0;
+    let hasAnsweredCurrent = false;
+
+    window.onload = function() {
+        // 初始化 10 題資料結構
+        for (let i = 0; i < 10; i++) {
+            editorQuestions.push({
+                text: i === 0 ? "這是示範題目：請問貓跟狗哪一個會汪汪叫？" : "",
+                img: "", // 存放題目圖片的 Base64
+                correct: 1, // 預設選 B
+                options: [
+                    { text: i === 0 ? "貓咪" : "", img: "" },
+                    { text: i === 0 ? "狗狗" : "", img: "" },
+                    { text: "", img: "" },
+                    { text: "", img: "" }
+                ]
+            });
+        }
+        renderEditor();
+    };
+
+    // 核心優化：將文字同步回記憶體陣列，確保任何動作前資料最新
+    function saveCurrentFormData() {
+        editorQuestions.forEach((q, i) => {
+            const qTextInput = document.getElementById(`input-q-text-${i}`);
+            if (qTextInput) {
+                q.text = qTextInput.value.trim();
+                
+                // 儲存正解勾選
+                const radios = document.getElementsByName(`correct-ans-${i}`);
+                for(let r=0; r<radios.length; r++) {
+                    if(radios[r].checked) { q.correct = r; break; }
+                }
+                
+                // 儲存選項文字
+                for (let o = 0; o < 4; o++) {
+                    q.options[o].text = document.getElementById(`opt-t-${i}-${o}`).value.trim();
+                }
+            }
+        });
+    }
+
+    // 【核心修正】當使用者選取檔案時，立刻讀取並存入記憶體陣列，並即時顯示縮圖
+    async function handleFileChange(event, qIndex, type, optIndex = 0) {
+        const file = event.target.files[0];
+        const base64Str = await convertFileToBase64(file);
+        
+        if (type === 'question') {
+            editorQuestions[qIndex].img = base64Str;
+            const previewEl = document.getElementById(`preview-q-img-${qIndex}`);
+            if (previewEl) {
+                previewEl.src = base64Str;
+                previewEl.style.display = base64Str ? "block" : "none";
+            }
+        } else if (type === 'option') {
+            editorQuestions[qIndex].options[optIndex].img = base64Str;
+            const previewEl = document.getElementById(`preview-opt-img-${qIndex}-${optIndex}`);
+            if (previewEl) {
+                previewEl.src = base64Str;
+                previewEl.style.display = base64Str ? "block" : "none";
+            }
+        }
+    }
+
+    // 渲染後台介面
+    function renderEditor() {
+        const tabsContainer = document.getElementById('tabs-container');
+        const formsContainer = document.getElementById('forms-container');
+        
+        tabsContainer.innerHTML = "";
+        formsContainer.innerHTML = "";
+        
+        editorQuestions.forEach((q, i) => {
+            // 產生頁籤
+            let tab = document.createElement('button');
+            tab.className = `tab-btn ${i === activeTabIndex ? 'active' : ''}`;
+            tab.innerText = `第 ${i+1} 題`;
+            tab.onclick = () => switchTab(i);
+            tabsContainer.appendChild(tab);
+            
+            // 判斷圖片是否有內容，決定是否顯示縮圖預覽
+            let qImgStyle = q.img ? "display:block;" : "display:none;";
+            
+            // 產生表單
+            let form = document.createElement('div');
+            form.className = `question-form ${i === activeTabIndex ? 'active' : ''}`;
+            form.innerHTML = `
+                <div class="form-group">
+                    <label>題目文字（留空代表此題不啟用）：</label>
+                    <input type="text" id="input-q-text-${i}" value="${q.text}" placeholder="請輸入第 ${i+1} 題題目...">
+                </div>
+                <div class="form-group">
+                    <label>題目圖片：</label>
+                    <input type="file" id="input-q-file-${i}" class="file-input" accept="image/*" onchange="handleFileChange(event, ${i}, 'question')">
+                    <img id="preview-q-img-${i}" class="preview-thumb" src="${q.img || ''}" style="${qImgStyle}">
+                </div>
+                <div class="form-group">
+                    <label>設定選項內容（後面的選項如果文字與圖片皆空，將自動隱藏）：</label>
+                    ${[0,1,2,3].map(optIdx => {
+                        let optImgStyle = q.options[optIdx].img ? "display:block;" : "display:none;";
+                        return `
+                            <div class="option-input-item">
+                                <div class="option-header">
+                                    <input type="radio" name="correct-ans-${i}" value="${optIdx}" ${optIdx === q.correct ? 'checked' : ''}>
+                                    <span style="font-weight:bold;">選項 ${String.fromCharCode(65 + optIdx)}：</span>
+                                    <input type="text" id="opt-t-${i}-${optIdx}" value="${q.options[optIdx].text}" placeholder="留空且不放圖片代表不啟用此選項">
+                                </div>
+                                <input type="file" id="opt-f-${i}-${optIdx}" class="file-input" accept="image/*" onchange="handleFileChange(event, ${i}, 'option', ${optIdx})">
+                                <img id="preview-opt-img-${i}-${optIdx}" class="preview-thumb" src="${q.options[optIdx].img || ''}" style="${optImgStyle}">
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+            `;
+            formsContainer.appendChild(form);
+        });
+
+        // 更新排序控制文字與按鈕狀態
+        document.getElementById('order-info-text').innerText = `目前選取：第 ${activeTabIndex + 1} 題`;
+        document.getElementById('move-up-btn').disabled = (activeTabIndex === 0);
+        document.getElementById('move-down-btn').disabled = (activeTabIndex === editorQuestions.length - 1);
+    }
+
+    function switchTab(index) {
+        saveCurrentFormData();
+        activeTabIndex = index;
+        renderEditor();
+    }
+
+    // 處理題目位置上下移動對調
+    function moveQuestion(direction) {
+        saveCurrentFormData(); 
+        
+        let targetIndex = (direction === 'up') ? activeTabIndex - 1 : activeTabIndex + 1;
+        
+        // 陣列元素完美對調（文字與記憶好的圖片會一起被換過去）
+        let temp = editorQuestions[activeTabIndex];
+        editorQuestions[activeTabIndex] = editorQuestions[targetIndex];
+        editorQuestions[targetIndex] = temp;
+        
+        activeTabIndex = targetIndex;
+        renderEditor();
+    }
+
+    // 啟動遊戲
+    function processDataAndStart() {
+        saveCurrentFormData();
+        activeQuizList = [];
+        currentQuizIndex = 0;
+        userCorrectCount = 0;
+
+        for (let i = 0; i < 10; i++) {
+            let q = editorQuestions[i];
+            if (q.text === "") continue;
+
+            let validOptions = [];
+            let mappedCorrectIndex = 0;
+            let foundCorrect = false;
+
+            for (let o = 0; o < 4; o++) {
+                let optText = q.options[o].text;
+                let optImgBase64 = q.options[o].img;
+
+                // 選項文字或選項圖片有其中一個，即為有效選項
+                if (optText !== "" || optImgBase64 !== "") {
+                    validOptions.push({ text: optText, img: optImgBase64 });
+                    if (o === q.correct) {
+                        mappedCorrectIndex = validOptions.length - 1;
+                        foundCorrect = true;
+                    }
+                }
+            }
+            if (!foundCorrect) { mappedCorrectIndex = 0; }
+            if (validOptions.length < 1) continue;
+
+            activeQuizList.push({
+                text: q.text,
+                img: q.img, // 直接帶入記憶體中的題目圖片
+                options: validOptions,
+                correct: mappedCorrectIndex
+            });
+        }
+
+        if (activeQuizList.length === 0) {
+            alert("請至少完整填寫一題才能開始遊戲喔！");
+            return;
+        }
+
+        document.getElementById('edit-view').style.display = "none";
+        document.getElementById('game-view').style.display = "block";
+        document.getElementById('score-view').style.display = "none";
+        renderQuiz();
+    }
+
+    // 渲染遊戲關卡
+    function renderQuiz() {
+        hasAnsweredCurrent = false;
+        document.getElementById('next-q-btn').style.display = "none";
+        document.getElementById('result-message').innerText = "";
+        
+        let currentQuiz = activeQuizList[currentQuizIndex];
+        document.getElementById('game-progress').innerText = `題目進度：第 ${currentQuizIndex + 1} 題 / 共 ${activeQuizList.length} 題`;
+        
+        document.getElementById('game-q-text').innerText = currentQuiz.text;
+        
+        // 處理題目圖片顯示
+        let qImg = document.getElementById('game-q-img');
+        if (currentQuiz.img) {
+            qImg.src = currentQuiz.img;
+            qImg.style.display = "inline-block";
+        } else {
+            qImg.style.display = "none";
+        }
+
+        // 動態產生選項按鈕
+        let optionsContainer = document.getElementById('game-options-container');
+        optionsContainer.innerHTML = "";
+        
+        currentQuiz.options.forEach((opt, idx) => {
+            let imgHtml = opt.img ? `<img class="media-img" style="display:block;" src="${opt.img}">` : "";
+            let btnHtml = `
+                <button class="option-btn" id="opt-btn-${idx}" onclick="checkAnswer(${idx})">
+                    ${imgHtml}
+                    <span class="option-text">${opt.text}</span>
+                </button>
+            `;
+            optionsContainer.innerHTML += btnHtml;
+        });
+    }
+
+    // 音效播放
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playSound(type) {
+        if (audioCtx.state === 'suspended') { audioCtx.resume(); }
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        if (type === 'correct') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(523.25, audioCtx.currentTime); 
+            osc.frequency.setValueAtTime(659.25, audioCtx.currentTime + 0.1); 
+            gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.4);
+        } else {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(180, audioCtx.currentTime); 
+            gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.5);
+        }
+    }
+
+    function checkAnswer(selectedIndex) {
+        if (hasAnsweredCurrent) return;
+        let currentQuiz = activeQuizList[currentQuizIndex];
+        const msg = document.getElementById('result-message');
+        
+        if (selectedIndex === currentQuiz.correct) {
+            msg.innerText = "🎉 太棒了！答對囉！";
+            msg.className = "correct";
+            playSound('correct');
+            userCorrectCount++;
+            hasAnsweredCurrent = true;
+            document.getElementById('next-q-btn').style.display = "inline-block";
+        } else {
+            msg.innerText = "❌ 再想想看...";
+            msg.className = "wrong";
+            playSound('wrong');
+        }
+    }
+
+    function nextQuestion() {
+        currentQuizIndex++;
+        if (currentQuizIndex < activeQuizList.length) {
+            renderQuiz();
+        } else {
+            document.getElementById('game-view').style.display = "none";
+            document.getElementById('score-view').style.display = "block";
+            let finalScore = Math.round((userCorrectCount / activeQuizList.length) * 100);
+            document.getElementById('final-score').innerText = `${finalScore} 分`;
+            document.getElementById('score-summary').innerText = `你一共挑戰了 ${activeQuizList.length} 題，並且全部答對囉！`;
+        }
+    }
+
+    function backToEdit() {
+        document.getElementById('edit-view').style.display = "block";
+        document.getElementById('game-view').style.display = "none";
+        document.getElementById('score-view').style.display = "none";
+        renderEditor(); // 返回時重新整理後台，縮圖與文字依然都在
+    }
+
+    // 工具型函數：將上傳的實體圖片非同步轉為 Base64 字串
+    function convertFileToBase64(file) {
+        return new Promise((resolve) => {
+            if (!file) { resolve(""); return; }
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result);
+            reader.readAsDataURL(file);
+        });
+    }
+</script>
+
+</body>
+</html>
